@@ -1,0 +1,1022 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Holographic Gesture Christmas Tree</title>
+    <style>
+        body { margin: 0; overflow: hidden; background-color: #000; font-family: 'Helvetica Neue', sans-serif; }
+        #canvas-container { position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 1; }
+        
+        /* UI Overlay */
+        #ui-layer {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%; 
+            pointer-events: none; z-index: 10; display: flex; flex-direction: column; justify-content: space-between;
+        }
+        
+        /* Camera Preview */
+        .camera-box {
+            position: absolute; bottom: 20px; right: 20px;
+            width: 140px; height: 105px;
+            border: 1px solid rgba(255, 215, 0, 0.3);
+            border-radius: 8px; overflow: hidden;
+            background: #000;
+        }
+        .camera-box video {
+            width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); opacity: 0.6;
+        }
+
+        /* Top HUD */
+        .hud-top {
+            padding: 30px;
+            text-align: center;
+            background: linear-gradient(to bottom, rgba(0,0,0,0.8), transparent);
+            pointer-events: auto; /* Allow interaction with slider */
+        }
+        h1 { 
+            margin: 0; font-size: 2rem; letter-spacing: 4px; color: #fff; 
+            text-shadow: 0 0 10px rgba(255, 215, 0, 0.8);
+            font-weight: 300; text-transform: uppercase;
+        }
+        .sub-title { color: #D4AF37; font-size: 0.9rem; letter-spacing: 2px; opacity: 0.8; margin-top: 5px;}
+        .instruction { color: #aaa; font-size: 0.7rem; margin-top: 5px; }
+
+        /* Settings Panel Container */
+        .settings-container {
+            margin-top: 15px;
+            display: flex;
+            justify-content: center;
+            gap: 15px;
+        }
+
+        /* Settings Panel */
+        .settings-panel {
+            display: inline-flex;
+            align-items: center;
+            gap: 10px;
+            background: rgba(0,0,0,0.5);
+            padding: 8px 15px;
+            border-radius: 20px;
+            border: 1px solid rgba(255, 215, 0, 0.3);
+        }
+        .settings-panel label { color: #D4AF37; font-size: 0.7rem; letter-spacing: 1px; white-space: nowrap; }
+        input[type="range"] {
+            appearance: none;
+            -webkit-appearance: none;
+            -moz-appearance: none;
+            width: 100px;
+            height: 4px;
+            background: rgba(255,255,255,0.2);
+            border-radius: 2px;
+            outline: none;
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            appearance: none;
+            -webkit-appearance: none;
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            background: #D4AF37;
+            cursor: pointer;
+        }
+        input[type="range"]::-moz-range-thumb {
+            appearance: none;
+            -moz-appearance: none;
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            background: #D4AF37;
+            cursor: pointer;
+        }
+
+        /* Bottom Controls */
+        .controls-area {
+            padding: 30px;
+            display: flex; gap: 20px; align-items: flex-end;
+            pointer-events: auto;
+        }
+        
+        /* State Indicators */
+        .gesture-icon {
+            display: flex; flex-direction: column; align-items: center;
+            color: rgba(255,255,255,0.4); transition: all 0.3s;
+        }
+        .gesture-icon.active { color: #D4AF37; text-shadow: 0 0 15px #D4AF37; transform: translateY(-5px); }
+        .icon-emoji { font-size: 2rem; margin-bottom: 5px; }
+        .icon-label { font-size: 0.7rem; letter-spacing: 1px; }
+
+        /* Upload Button */
+        input[type="file"] { display: none; }
+        .btn-upload {
+            position: absolute; top: 30px; left: 30px; pointer-events: auto;
+            border: 1px solid #D4AF37; background: rgba(0,0,0,0.5);
+            color: #D4AF37; padding: 10px 20px; cursor: pointer;
+            letter-spacing: 2px; text-transform: uppercase; font-size: 0.8rem;
+            transition: all 0.3s;
+        }
+        .btn-upload:hover { background: #D4AF37; color: #000; box-shadow: 0 0 20px rgba(212, 175, 55, 0.5); }
+
+        #loading {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: #000; display: flex; justify-content: center; align-items: center;
+            color: #D4AF37; z-index: 20; flex-direction: column; transition: opacity 0.5s;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Loading -->
+    <div id="loading">
+        <div style="font-size: 2rem;">✨</div>
+        <p style="letter-spacing: 2px; margin-top:10px;">INITIALIZING HOLOGRAM...</p>
+    </div>
+
+    <!-- UI -->
+    <div id="ui-layer">
+        <div class="hud-top">
+            <h1>Luminous Tree</h1>
+            <div class="sub-title">GESTURE CONTROLLED SYSTEM</div>
+            <div class="instruction">
+                RH (右手): 🖐 散开(左右滑旋转) | ✊ 合拢 | ✋ 抓取(放大) | 👌 捏合(特写) | ✌️ 爱心<br>
+                LH (左手): 🖐 HELLO | ✊ 每天 | ✌️ 快乐
+            </div>
+            
+            <!-- Settings Controls -->
+            <div class="settings-container">
+                <div class="settings-panel">
+                    <label>TEXT SPEED</label>
+                    <input type="range" id="speed-slider" min="1" max="100" value="30">
+                </div>
+                <div class="settings-panel">
+                    <label>PHOTO GLOW</label>
+                    <input type="range" id="glow-slider" min="0" max="100" value="100">
+                </div>
+            </div>
+        </div>
+        
+        <button class="btn-upload" onclick="document.getElementById('photo-upload').click()">+ ADD PHOTOS</button>
+        <input type="file" id="photo-upload" multiple accept="image/*">
+
+        <div class="controls-area">
+            <div class="gesture-icon" id="icon-tree">
+                <span class="icon-emoji">🌳</span>
+                <span class="icon-label">TREE</span>
+            </div>
+            <div class="gesture-icon" id="icon-scatter">
+                <span class="icon-emoji">🖐(R)</span>
+                <span class="icon-label">SCATTER</span>
+            </div>
+            <div class="gesture-icon" id="icon-detail">
+                <span class="icon-emoji">👌</span>
+                <span class="icon-label">DETAIL</span>
+            </div>
+            <div class="gesture-icon" id="icon-zoom">
+                <span class="icon-emoji">✋</span>
+                <span class="icon-label">ZOOM</span>
+            </div>
+            <div class="gesture-icon" id="icon-heart">
+                <span class="icon-emoji">✌️(R)</span>
+                <span class="icon-label">HEART</span>
+            </div>
+            <div class="gesture-icon" id="icon-text">
+                <span class="icon-emoji">👈(L)</span>
+                <span class="icon-label">TEXT</span>
+            </div>
+        </div>
+
+        <div class="camera-box">
+            <video id="input-video" playsinline></video>
+        </div>
+    </div>
+
+    <div id="canvas-container"></div>
+
+    <!-- Import Maps -->
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+                "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+            }
+        }
+    </script>
+
+    <!-- Dependencies -->
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/control_utils/control_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+        import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+        import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+        import { AfterimagePass } from 'three/addons/postprocessing/AfterimagePass.js';
+
+        // --- Configuration ---
+        const CONFIG = {
+            particleCount: 3500,
+            treeHeight: 30,
+            treeRadius: 12,
+            colors: {
+                green: new THREE.Color('#33FF33'),
+                gold: new THREE.Color('#FFD700'),
+                red: new THREE.Color('#FF0033')
+            }
+        };
+
+        // --- Globals ---
+        let scene, camera, renderer, composer;
+        let particleSystem, particleUniforms;
+        let photoGroup = new THREE.Group();
+        let borderMaterial; // Global border material
+        let currentGlow = 1.0; // Global glow brightness (0-1)
+        let topStar;
+        let state = 'TREE'; // TREE, SCATTERED, HEART, TEXT, ZOOM, DETAIL
+        let currentText = ''; 
+        let targetRotationY = 0;
+        let targetRotationX = 0; // Vertical rotation target
+        let raycaster = new THREE.Raycaster();
+        let mouse = new THREE.Vector2();
+        let time = 0;
+        let focusedPhotoIndex = -1; 
+        
+        // Text Transition Variables
+        let pendingText = null; 
+        let textExplosion = 0.0; 
+        let targetTextExplosion = 0.0;
+        let textSpeedFactor = 0.015; // Controlled by slider
+
+        // --- Shaders for Particles ---
+        const vertexShader = `
+            uniform float uTime;
+            uniform float uMix;      // 0 = Tree, 1 = Scatter
+            uniform float uHeartMix; // 0 = Other, 1 = Heart
+            uniform float uTextMix;  // 0 = Normal, 1 = Text State
+            uniform float uTextExplosion; // 0 = Normal Text, 1 = Exploded Text (scattered)
+            
+            attribute vec3 aTreePos;
+            attribute vec3 aScatterPos;
+            attribute vec3 aHeartPos;
+            attribute vec3 aTextPos;
+            attribute float aSize;
+            attribute vec3 aColor;
+            
+            varying vec3 vColor;
+            
+            void main() {
+                vColor = aColor;
+                
+                // 1. 混合 Tree 和 Scatter
+                vec3 basePos = mix(aTreePos, aScatterPos, uMix);
+                
+                // 2. 混合到 Heart
+                vec3 posWithHeart = mix(basePos, aHeartPos, uHeartMix);
+
+                // 3. 计算 Text 的最终位置 (包含文字本身的炸开效果)
+                vec3 explodedTextPos = mix(aTextPos, aScatterPos, uTextExplosion);
+
+                // --- 旋转散开动画 (Scatter Rotation) ---
+                if (uTextExplosion > 0.0) {
+                    float rotAngle = uTextExplosion * 3.14159 * 2.0; // 旋转一整圈
+                    float c = cos(rotAngle);
+                    float s = sin(rotAngle);
+                    
+                    // 绕Y轴旋转
+                    float tx = explodedTextPos.x;
+                    float tz = explodedTextPos.z;
+                    explodedTextPos.x = tx * c - tz * s;
+                    explodedTextPos.z = tx * s + tz * c;
+
+                    // 炸开时稍微向上升起
+                    explodedTextPos.y += sin(uTextExplosion * 3.14159) * 10.0; 
+                }
+                // ------------------------------------
+
+                // 4. 混合到 Text
+                vec3 pos = mix(posWithHeart, explodedTextPos, uTextMix);
+                
+                // Noise / Movement (减少文字和爱心状态下的抖动)
+                float noiseAmp = 0.5 * (1.0 - uTextMix * 0.9) * (1.0 - uHeartMix * 0.8);
+                float noiseFreq = 0.5;
+                
+                pos.x += sin(uTime * noiseFreq + pos.y) * noiseAmp;
+                pos.y += cos(uTime * noiseFreq * 0.8 + pos.x) * noiseAmp;
+                pos.z += sin(uTime * noiseFreq * 1.2 + pos.y) * noiseAmp;
+
+                vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
+                
+                float twinkle = 0.8 + 0.4 * sin(uTime * 3.0 + aTreePos.x);
+                gl_PointSize = aSize * twinkle * (300.0 / -mvPosition.z);
+                
+                gl_Position = projectionMatrix * mvPosition;
+            }
+        `;
+
+        const fragmentShader = `
+            uniform sampler2D pointTexture;
+            varying vec3 vColor;
+            
+            void main() {
+                vec2 uv = gl_PointCoord.xy - 0.5;
+                float dist = length(uv);
+                if (dist > 0.5) discard;
+                
+                float strength = 1.0 - (dist * 2.0);
+                strength = pow(strength, 1.5); 
+                
+                gl_FragColor = vec4(vColor, strength); 
+            }
+        `;
+
+        // --- Init ---
+        function init() {
+            const container = document.getElementById('canvas-container');
+
+            scene = new THREE.Scene();
+            scene.fog = new THREE.FogExp2(0x000000, 0.02);
+
+            camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1000);
+            camera.position.set(0, 0, 45);
+
+            renderer = new THREE.WebGLRenderer({ antialias: false, alpha: false }); 
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            renderer.toneMapping = THREE.ReinhardToneMapping;
+            container.appendChild(renderer.domElement);
+
+            // Init Border Material (Shared)
+            borderMaterial = new THREE.MeshBasicMaterial({ color: 0xFFFFFF, side: THREE.DoubleSide });
+
+            // --- Post-Processing ---
+            const renderScene = new RenderPass(scene, camera);
+            
+            const afterimagePass = new AfterimagePass();
+            afterimagePass.uniforms['damp'].value = 0.92;
+
+            const bloomPass = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 1.5, 0.4, 0.85);
+            bloomPass.threshold = 0.1; 
+            bloomPass.strength = 1.8;  
+            bloomPass.radius = 0.8;    
+
+            composer = new EffectComposer(renderer);
+            composer.addPass(renderScene);
+            composer.addPass(afterimagePass);
+            composer.addPass(bloomPass);
+
+            // Lighting
+            const ambient = new THREE.AmbientLight(0xffffff, 0.5);
+            scene.add(ambient);
+            const directional = new THREE.DirectionalLight(0xffd700, 2);
+            directional.position.set(0, 20, 10);
+            scene.add(directional);
+
+            createParticleSystem();
+            createTopStar();
+            scene.add(photoGroup);
+            addPhotoPlaceholder();
+
+            // Bind Sliders
+            const speedSlider = document.getElementById('speed-slider');
+            if(speedSlider) {
+                speedSlider.addEventListener('input', (e) => {
+                    const val = parseInt(e.target.value);
+                    textSpeedFactor = 0.005 + (val / 100) * 0.045; 
+                });
+            }
+
+            const glowSlider = document.getElementById('glow-slider');
+            if(glowSlider) {
+                glowSlider.addEventListener('input', (e) => {
+                    const val = parseInt(e.target.value) / 100; // 0.0 to 1.0
+                    currentGlow = val;
+                    
+                    // Update shared border material
+                    if(borderMaterial) borderMaterial.color.setScalar(val); 
+
+                    // Update all photo textures
+                    photoGroup.traverse((obj) => {
+                        if (obj.isMesh && obj.name === 'photo') {
+                            obj.material.color.setScalar(val);
+                        }
+                    });
+                });
+            }
+
+            window.addEventListener('resize', onResize);
+            animate();
+        }
+
+        // --- Create Holographic Particles ---
+        function createParticleSystem() {
+            const geometry = new THREE.BufferGeometry();
+            
+            const treePositions = [];
+            const scatterPositions = [];
+            const heartPositions = [];
+            const textPositions = [];
+            const colors = [];
+            const sizes = [];
+
+            for (let i = 0; i < CONFIG.particleCount; i++) {
+                // 1. Tree Positions
+                const y = (Math.random() * CONFIG.treeHeight) - (CONFIG.treeHeight / 2);
+                const normH = 1 - ((y + CONFIG.treeHeight/2) / CONFIG.treeHeight);
+                const r = (CONFIG.treeRadius * normH) * Math.sqrt(Math.random()); 
+                const theta = Math.random() * Math.PI * 2;
+                const tx = r * Math.cos(theta);
+                const tz = r * Math.sin(theta);
+                treePositions.push(tx, y, tz);
+                
+                // Initialize text positions to tree (will update dynamically)
+                textPositions.push(tx, y, tz);
+
+                // 2. Scatter Positions
+                const sr = 30 + Math.random() * 20;
+                const sTheta = Math.random() * Math.PI * 2;
+                const sPhi = Math.acos((Math.random() * 2) - 1);
+                const sx = sr * Math.sin(sPhi) * Math.cos(sTheta);
+                const sy = sr * Math.sin(sPhi) * Math.sin(sTheta);
+                const sz = sr * Math.cos(sPhi);
+                scatterPositions.push(sx, sy, sz);
+
+                // 3. Heart Positions
+                // Heart Parametric Equation
+                // x = 16sin^3(t)
+                // y = 13cos(t) - 5cos(2t) - 2cos(3t) - cos(4t)
+                const ht = Math.random() * Math.PI * 2;
+                const hScale = 0.8; // Scale down a bit
+                const hx = hScale * (16 * Math.pow(Math.sin(ht), 3));
+                const hy = hScale * (13 * Math.cos(ht) - 5 * Math.cos(2*ht) - 2 * Math.cos(3*ht) - Math.cos(4*ht));
+                const hz = (Math.random() - 0.5) * 4; // Add some thickness
+                // Move heart slightly up to center visually
+                heartPositions.push(hx, hy + 2, hz);
+
+                // Color
+                const randCol = Math.random();
+                let c;
+                if (randCol < 0.6) c = CONFIG.colors.green;
+                else if (randCol < 0.9) c = CONFIG.colors.gold;
+                else c = CONFIG.colors.red;
+                colors.push(c.r, c.g, c.b);
+
+                sizes.push(0.5 + Math.random() * 1.5);
+            }
+
+            geometry.setAttribute('position', new THREE.Float32BufferAttribute(treePositions, 3)); 
+            geometry.setAttribute('aTreePos', new THREE.Float32BufferAttribute(treePositions, 3));
+            geometry.setAttribute('aScatterPos', new THREE.Float32BufferAttribute(scatterPositions, 3));
+            geometry.setAttribute('aHeartPos', new THREE.Float32BufferAttribute(heartPositions, 3));
+            geometry.setAttribute('aTextPos', new THREE.Float32BufferAttribute(textPositions, 3));
+            geometry.setAttribute('aColor', new THREE.Float32BufferAttribute(colors, 3));
+            geometry.setAttribute('aSize', new THREE.Float32BufferAttribute(sizes, 1));
+
+            particleUniforms = {
+                uTime: { value: 0 },
+                uMix: { value: 0.0 },
+                uHeartMix: { value: 0.0 },
+                uTextMix: { value: 0.0 },
+                uTextExplosion: { value: 0.0 }
+            };
+
+            const material = new THREE.ShaderMaterial({
+                uniforms: particleUniforms,
+                vertexShader: vertexShader,
+                fragmentShader: fragmentShader,
+                transparent: true,
+                depthWrite: false, 
+                blending: THREE.AdditiveBlending 
+            });
+
+            particleSystem = new THREE.Points(geometry, material);
+            scene.add(particleSystem);
+        }
+
+        // --- Text Generation Logic ---
+        function updateTextParticles(text) {
+            // Only trigger if text is different and not already pending that text
+            if (currentText === text || pendingText === text) return;
+            
+            // Start the transition sequence:
+            // 1. Set pending text
+            // 2. Set target explosion to 1.0 (scatter)
+            // 3. Animation loop handles the rest
+            pendingText = text;
+            targetTextExplosion = 1.0;
+        }
+
+        // Helper to actually generate geometry (called during animation loop)
+        function applyTextToGeometry(text) {
+            const canvas = document.createElement('canvas');
+            const ctx = canvas.getContext('2d');
+            const width = 512;
+            const height = 256;
+            canvas.width = width;
+            canvas.height = height;
+
+            ctx.fillStyle = '#000000';
+            ctx.fillRect(0, 0, width, height);
+            
+            const fontSize = text.length > 3 ? 60 : 100;
+            ctx.font = `bold ${fontSize}px "Microsoft YaHei", sans-serif`; 
+            ctx.fillStyle = '#FFFFFF';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(text, width / 2, height / 2);
+
+            const imageData = ctx.getImageData(0, 0, width, height);
+            const data = imageData.data;
+            const validPixels = [];
+
+            for (let y = 0; y < height; y += 2) {
+                for (let x = 0; x < width; x += 2) {
+                    const i = (y * width + x) * 4;
+                    if (data[i] > 128) { 
+                        validPixels.push({ x, y });
+                    }
+                }
+            }
+
+            if (validPixels.length === 0) return;
+
+            const attr = particleSystem.geometry.attributes.aTextPos;
+            const array = attr.array;
+            
+            for (let i = 0; i < CONFIG.particleCount; i++) {
+                const p = validPixels[Math.floor(Math.random() * validPixels.length)];
+                
+                const px = (p.x / width - 0.5) * 40; 
+                const py = -(p.y / height - 0.5) * 20; 
+                const pz = (Math.random() - 0.5) * 2; 
+                
+                array[i * 3] = px;
+                array[i * 3 + 1] = py;
+                array[i * 3 + 2] = pz;
+            }
+            
+            attr.needsUpdate = true;
+        }
+
+        // --- Standard Objects ---
+        function createTopStar() {
+            const geo = new THREE.IcosahedronGeometry(1.5, 0);
+            const mat = new THREE.MeshBasicMaterial({ color: 0xFFFFFF, transparent: true, opacity: 0.9 });
+            topStar = new THREE.Mesh(geo, mat);
+            topStar.position.set(0, CONFIG.treeHeight/2 + 1, 0);
+            topStar.add(new THREE.PointLight(0xFFFFFF, 2, 20));
+            scene.add(topStar);
+        }
+
+        function createPhotoMesh(texture) {
+            const group = new THREE.Group();
+            
+            // Default dimensions
+            let width = 4;
+            let height = 5;
+
+            // Adjust aspect ratio to match original image ("原图直出")
+            if (texture.image && texture.image.width && texture.image.height) {
+                const aspect = texture.image.width / texture.image.height;
+                // Fix largest dimension to around 5 units to keep scale consistent
+                if (aspect >= 1) {
+                    width = 5;
+                    height = 5 / aspect;
+                } else {
+                    height = 5;
+                    width = 5 * aspect;
+                }
+            }
+
+            const photoGeo = new THREE.PlaneGeometry(width, height);
+            // Plain Basic Material for "unprocessed" look, ensuring original colors
+            const photoMat = new THREE.MeshBasicMaterial({ 
+                map: texture, 
+                side: THREE.DoubleSide, 
+                transparent: false 
+            });
+            // Apply current global glow
+            photoMat.color.setScalar(currentGlow);
+
+            const photoMesh = new THREE.Mesh(photoGeo, photoMat);
+            photoMesh.name = "photo"; 
+            // Photo sits slightly in front of frame to avoid z-fighting
+            photoMesh.position.z = 0.02;
+            group.add(photoMesh);
+
+            // Polaroid Style Frame
+            // Wider white border, thicker at bottom
+            const borderSide = 0.3; // Side and Top border width
+            const borderBottom = 1.2; // Bottom border width (Chin)
+            
+            const frameWidth = width + (borderSide * 2);
+            const frameHeight = height + borderSide + borderBottom;
+            
+            const frameGeo = new THREE.PlaneGeometry(frameWidth, frameHeight);
+            
+            // Use Global Border Material
+            const frameMesh = new THREE.Mesh(frameGeo, borderMaterial);
+            
+            // Align frame so the photo is centered horizontally and top/side borders match relative to photo center
+            frameMesh.position.y = (borderSide - borderBottom) / 2;
+            frameMesh.position.z = 0; 
+            
+            group.add(frameMesh);
+            
+            return { group, mesh: photoMesh };
+        }
+
+        function addPhoto(texture) {
+            const { group, mesh } = createPhotoMesh(texture);
+            const angle = Math.random() * Math.PI * 2;
+            const r = CONFIG.treeRadius + 5 + Math.random() * 5; 
+            const y = (Math.random() * CONFIG.treeHeight * 0.8) - CONFIG.treeHeight/2 + 5;
+            const targetPos = new THREE.Vector3(Math.cos(angle)*r, y, Math.sin(angle)*r);
+            
+            group.position.copy(targetPos);
+            group.lookAt(0, y, 0); 
+            group.userData = {
+                treePos: targetPos.clone(),
+                scatterPos: targetPos.clone().multiplyScalar(1.5).add(new THREE.Vector3((Math.random()-0.5)*10, (Math.random()-0.5)*10, (Math.random()-0.5)*10)),
+                originalScale: new THREE.Vector3(1,1,1),
+                offset: Math.random() * 100, // For heart orbit
+                meshRef: mesh 
+            };
+            photoGroup.add(group);
+        }
+
+        function addPhotoPlaceholder() {
+            const canvas = document.createElement('canvas');
+            canvas.width = 256; canvas.height = 320;
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = '#111'; ctx.fillRect(0,0,256,320);
+            // Placeholder text styling
+            ctx.fillStyle = '#FFF'; ctx.font = '30px Arial'; ctx.textAlign='center';
+            ctx.fillText('UPLOAD', 128, 140);
+            ctx.fillText('PHOTOS', 128, 180);
+            const tex = new THREE.CanvasTexture(canvas);
+            tex.colorSpace = THREE.SRGBColorSpace;
+            addPhoto(tex); addPhoto(tex); addPhoto(tex);
+        }
+        
+        // Pick a photo based on rotation direction
+        function pickFocusedPhoto() {
+            if (photoGroup.children.length === 0) return;
+            
+            // Ensure world matrices are up to date to get accurate screen positions
+            scene.updateMatrixWorld();
+
+            const leftCandidates = [];
+            const rightCandidates = [];
+            const screenPos = new THREE.Vector3();
+
+            photoGroup.children.forEach((group, index) => {
+                // Get the position of the actual photo mesh (child 0) in world space
+                screenPos.setFromMatrixPosition(group.children[0].matrixWorld);
+                screenPos.project(camera); // Project to Normalized Device Coordinates (-1 to +1)
+
+                // screenPos.x < 0 is Left side of screen
+                if (screenPos.x < 0) {
+                    leftCandidates.push(index);
+                } else {
+                    rightCandidates.push(index);
+                }
+            });
+
+            // Logic: 
+            // targetRotationY > 0 -> Hand on Left -> Scene rotating Left (Counter-Clockwise)
+            // So if Hand Left (Rotation Left), pick from leftCandidates.
+            
+            let finalIndex = -1;
+
+            if (targetRotationY > 0.1) {
+                // Left Rotation -> Pick Left
+                if (leftCandidates.length > 0) {
+                    finalIndex = leftCandidates[Math.floor(Math.random() * leftCandidates.length)];
+                } else if (rightCandidates.length > 0) {
+                     finalIndex = rightCandidates[Math.floor(Math.random() * rightCandidates.length)];
+                }
+            } else if (targetRotationY < -0.1) {
+                // Right Rotation -> Pick Right
+                if (rightCandidates.length > 0) {
+                    finalIndex = rightCandidates[Math.floor(Math.random() * rightCandidates.length)];
+                } else if (leftCandidates.length > 0) {
+                    finalIndex = leftCandidates[Math.floor(Math.random() * leftCandidates.length)];
+                }
+            } else {
+                // Center / Undefined rotation -> Random
+                finalIndex = Math.floor(Math.random() * photoGroup.children.length);
+            }
+            
+            if (finalIndex !== -1) {
+                focusedPhotoIndex = finalIndex;
+            }
+        }
+
+        // --- Animation ---
+        function animate() {
+            requestAnimationFrame(animate);
+            time += 0.01;
+            particleUniforms.uTime.value = time;
+            
+            // State Interpolation
+            let targetMix = (state === 'SCATTERED') ? 1.0 : 0.0;
+            let targetHeartMix = (state === 'HEART') ? 1.0 : 0.0;
+            let targetTextMix = (state === 'TEXT') ? 1.0 : 0.0;
+            
+            if (state === 'HEART') targetMix = 1.0; 
+            if (state === 'TEXT') targetMix = 1.0; 
+            if (state === 'ZOOM') targetMix = 1.0; 
+            if (state === 'DETAIL') targetMix = 1.0; // Detail comes from scattered
+
+            particleUniforms.uMix.value += (targetMix - particleUniforms.uMix.value) * 0.05;
+            particleUniforms.uHeartMix.value += (targetHeartMix - particleUniforms.uHeartMix.value) * 0.05;
+            particleUniforms.uTextMix.value += (targetTextMix - particleUniforms.uTextMix.value) * 0.05;
+
+            // --- Text Transition Logic ---
+            // Use slider value for speed
+            const smoothing = (targetTextExplosion > 0.5) ? textSpeedFactor : (textSpeedFactor * 0.5); 
+            textExplosion += (targetTextExplosion - textExplosion) * smoothing;
+            particleUniforms.uTextExplosion.value = textExplosion;
+
+            // If we have a pending text change and we are fully exploded (or close enough)
+            if (pendingText && textExplosion > 0.95) {
+                // Update the geometry to the new text
+                applyTextToGeometry(pendingText);
+                currentText = pendingText;
+                pendingText = null;
+                // Start implosion (gather)
+                targetTextExplosion = 0.0;
+            }
+
+            // Rotation
+            if (state === 'TREE') {
+                scene.rotation.y += 0.005; 
+                scene.rotation.x += (0 - scene.rotation.x) * 0.05; 
+            } else if (state === 'TEXT') {
+                scene.rotation.y += (0 - scene.rotation.y) * 0.05; 
+                scene.rotation.x += (0 - scene.rotation.x) * 0.05; 
+            } else if (state === 'HEART') {
+                scene.rotation.y += 0.002; 
+                scene.rotation.x += (0 - scene.rotation.x) * 0.05; 
+            } else if (state === 'DETAIL') {
+                 scene.rotation.y += (0 - scene.rotation.y) * 0.05;
+                 scene.rotation.x += (0 - scene.rotation.x) * 0.05; 
+            } else if (state === 'SCATTERED') {
+                // Manual Rotation control via Hand X Position
+                // targetRotationY > 0 (Left Hand) -> Rotate +Y (Left)
+                // targetRotationY < 0 (Right Hand) -> Rotate -Y (Right)
+                scene.rotation.y += targetRotationY * 0.003; 
+                
+                // Manual Vertical control via Hand Y Position
+                scene.rotation.x += (targetRotationX - scene.rotation.x) * 0.05; 
+            } else if (state === 'ZOOM') {
+                scene.rotation.y += (targetRotationY - scene.rotation.y) * 0.05; // Use as Target
+                scene.rotation.x += (targetRotationX - scene.rotation.x) * 0.05; 
+            } else {
+                // Fallback
+                 scene.rotation.y += (targetRotationY - scene.rotation.y) * 0.05;
+                 scene.rotation.x += (0 - scene.rotation.x) * 0.05;
+            }
+
+            // Top Star Logic
+            if (topStar) {
+                const showStar = (state === 'TREE');
+                const targetScale = showStar ? (1 + Math.sin(time*2)*0.1) : 0.01;
+                topStar.scale.lerp(new THREE.Vector3(targetScale, targetScale, targetScale), 0.1);
+                topStar.rotation.y += 0.02;
+            }
+
+            // Photo Logic
+            const globalScaleFactor = (state === 'TEXT') ? 0.0 : 1.0;
+
+            photoGroup.children.forEach((group, index) => {
+                let targetPos = new THREE.Vector3();
+                let targetLookAt = new THREE.Vector3(0,0,0);
+                let targetScale = group.userData.originalScale.clone().multiplyScalar(globalScaleFactor);
+
+                if (state === 'HEART') {
+                    const orbitSpeed = 0.5;
+                    const orbitR = 25;
+                    const angle = time * orbitSpeed + group.userData.offset;
+                    const hY = Math.sin(time * 0.5 + group.userData.offset) * 10;
+                    targetPos.set(Math.cos(angle) * orbitR, hY, Math.sin(angle) * orbitR);
+                    targetLookAt.copy(camera.position).applyMatrix4(scene.matrixWorld.clone().invert());
+
+                } else if (state === 'ZOOM') {
+                    // Zoom: Magnified and close to camera
+                    targetPos.copy(group.userData.scatterPos).multiplyScalar(0.7); 
+                    targetPos.y += Math.sin(time + targetPos.x) * 0.5;
+                    targetLookAt.copy(camera.position).applyMatrix4(scene.matrixWorld.clone().invert());
+                    targetScale.multiplyScalar(2.5);
+
+                } else if (state === 'DETAIL') {
+                    if (index === focusedPhotoIndex) {
+                        // Focus one photo front and center, large
+                        targetPos.set(0, 0, 35); 
+                        targetLookAt.copy(camera.position); // Face camera
+                        targetScale.multiplyScalar(3.0); // Big
+                    } else {
+                        // Push others back and shrink
+                        targetPos.copy(group.userData.scatterPos).multiplyScalar(1.5);
+                        targetScale.multiplyScalar(0.2); // Small
+                    }
+
+                } else if (state === 'SCATTERED') {
+                    targetPos.copy(group.userData.scatterPos);
+                    targetPos.y += Math.sin(time + targetPos.x) * 1.0;
+                    targetLookAt.copy(camera.position).applyMatrix4(scene.matrixWorld.clone().invert()); 
+
+                } else {
+                    // TREE state
+                    targetPos.copy(group.userData.treePos);
+                    targetPos.y += Math.sin(time + targetPos.z) * 0.2;
+                    targetLookAt.set(0, targetPos.y, 0);
+                }
+
+                group.position.lerp(targetPos, 0.05);
+                group.lookAt(targetLookAt);
+                group.scale.lerp(targetScale, 0.1);
+            });
+
+            composer.render();
+        }
+
+        function onResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            composer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        // --- Interaction & Hand Tracking ---
+        const hands = new Hands({locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`});
+        hands.setOptions({ maxNumHands: 2, modelComplexity: 1, minDetectionConfidence: 0.7, minTrackingConfidence: 0.7 });
+        hands.onResults(onHandResults);
+
+        const videoEl = document.getElementById('input-video');
+        const cameraUtils = new Camera(videoEl, {
+            onFrame: async () => { await hands.send({image: videoEl}); },
+            width: 320, height: 240
+        });
+
+        cameraUtils.start().then(() => {
+            const loading = document.getElementById('loading');
+            loading.style.opacity = 0;
+            setTimeout(() => loading.style.display = 'none', 500);
+            init();
+        });
+
+        const uiIcons = {
+            'TREE': document.getElementById('icon-tree'),
+            'SCATTERED': document.getElementById('icon-scatter'),
+            'HEART': document.getElementById('icon-heart'),
+            'TEXT': document.getElementById('icon-text'),
+            'ZOOM': document.getElementById('icon-zoom'),
+            'DETAIL': document.getElementById('icon-detail')
+        };
+
+        function updateState(newState) {
+            if (state === newState) return;
+            state = newState;
+            
+            // UI Update
+            Object.values(uiIcons).forEach(el => { if(el) el.classList.remove('active'); });
+            if(uiIcons[state]) uiIcons[state].classList.add('active');
+            
+            if (state !== 'TEXT') {
+                // Optional: reset camera or rotation
+            }
+        }
+
+        function countFingersExtended(lm, label) {
+            let count = 0;
+            const tips = [8, 12, 16, 20];
+            const pips = [6, 10, 14, 18];
+
+            // Thumb logic
+            const thumbTip = lm[4];
+            const thumbIp = lm[3];
+            // Simple X-axis check based on hand label
+            if (label === 'Right') {
+                if (thumbTip.x < thumbIp.x) count++;
+            } else {
+                if (thumbTip.x > thumbIp.x) count++; // Left hand thumb moves +X to open
+            }
+
+            // Other 4 fingers
+            tips.forEach((tipIdx, i) => {
+                const pipIdx = pips[i];
+                if (lm[tipIdx].y < lm[pipIdx].y) count++;
+            });
+            return count;
+        }
+
+        function getDistance(p1, p2) {
+            return Math.sqrt(Math.pow(p1.x - p2.x, 2) + Math.pow(p1.y - p2.y, 2));
+        }
+
+        function onHandResults(results) {
+            let rightHand = null;
+            let leftHand = null;
+            let rightFingers = 0;
+            let leftFingers = 0;
+
+            if (results.multiHandLandmarks) {
+                for (let i = 0; i < results.multiHandedness.length; i++) {
+                    const label = results.multiHandedness[i].label;
+                    const lm = results.multiHandLandmarks[i];
+                    if (label === 'Right') {
+                        rightHand = lm;
+                        rightFingers = countFingersExtended(lm, 'Right');
+                    }
+                    if (label === 'Left') {
+                        leftHand = lm;
+                        leftFingers = countFingersExtended(lm, 'Left');
+                    }
+                }
+            }
+
+            // Default state logic:
+            // If no gestures detected at all, revert to TREE (Closed).
+            let nextState = 'TREE'; 
+
+            // --- Right Hand Logic ---
+            if (rightHand) {
+                if (rightFingers === 5) {
+                    nextState = 'SCATTERED';
+                } else if (rightFingers === 2) {
+                    nextState = 'HEART';
+                } else if (rightFingers === 0) {
+                    // Fist logic...
+                    const palmSize = getDistance(rightHand[0], rightHand[9]); 
+                    const tips = [8, 12, 16, 20];
+                    let totalTipDist = 0;
+                    tips.forEach(idx => { totalTipDist += getDistance(rightHand[0], rightHand[idx]); });
+                    const avgTipDist = totalTipDist / 4;
+                    const ratio = avgTipDist / palmSize;
+                    if (ratio < 1.1) {
+                        nextState = 'TREE'; 
+                    } else {
+                        nextState = 'ZOOM';
+                    }
+                } else {
+                    // Pinch logic check
+                    const pinchDist = getDistance(rightHand[4], rightHand[8]);
+                    if (pinchDist < 0.05) {
+                         nextState = 'DETAIL';
+                         if (state !== 'DETAIL') {
+                            // Logic: Select photo based on rotation direction
+                            pickFocusedPhoto();
+                         }
+                    } else if (state === 'DETAIL') {
+                        // Sticky detail state if hands are vague but not explicitly switching?
+                        // For now, let it drop to TREE if gesture isn't maintained to satisfy "No gesture -> TREE"
+                    }
+                }
+
+                // Update Rotation Targets based on Right Hand (Active in SCATTERED/ZOOM)
+                const avgX = (rightHand[0].x + rightHand[5].x + rightHand[17].x) / 3;
+                const avgY = (rightHand[0].y + rightHand[5].y + rightHand[17].y) / 3;
+                targetRotationY = (0.5 - avgX) * 5;
+                targetRotationX = (avgY - 0.5) * 2; 
+            } 
+
+            // --- Left Hand Logic (Overrides Right) ---
+            if (leftHand) {
+                if (leftFingers === 5) {
+                    updateTextParticles("HELLO");
+                    nextState = 'TEXT';
+                } else if (leftFingers === 0) {
+                    updateTextParticles("每天");
+                    nextState = 'TEXT';
+                } else if (leftFingers === 2) {
+                    updateTextParticles("都要快乐呀");
+                    nextState = 'TEXT';
+                }
+            }
+            
+            // If no right hand and no left hand, nextState remains 'TREE' (reverts).
+            // This satisfies "1. 未检测到手势转换为合拢态"
+
+            if (nextState !== state) {
+                updateState(nextState);
+            }
+        }
+
+        document.getElementById('photo-upload').addEventListener('change', (e) => {
+            const files = e.target.files;
+            if (files && files.length) {
+                const loader = new THREE.TextureLoader();
+                Array.from(files).forEach(file => {
+                    const url = URL.createObjectURL(file);
+                    loader.load(url, (tex) => {
+                        tex.colorSpace = THREE.SRGBColorSpace;
+                        addPhoto(tex);
+                    });
+                });
+            }
+        });
+    </script>
+</body>
+</html>
